@@ -1,3 +1,10 @@
+**This is just an edit of 1 file in ReVIctory, that being xstore.rs that allows Ultimate Edition and the Retro pack content to unlock, I'm sure its transferable to other repo's its just the one xstore.rs file that was changed.**
+
+
+
+
+
+
 <p align="center">
   <img src=".github/assets/hero.svg" alt="ReVIctory — Native Windows x64 Compatibility Layer" width="880" />
 </p>
