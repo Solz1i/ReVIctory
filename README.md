@@ -1,4 +1,4 @@
-**This is just an edit of 1 file in ReVIctory, that being xstore.rs that allows Ultimate Edition and the Retro pack content to unlock, I'm sure its transferable to other repo's its just the one xstore.rs file that was changed.**
+**This is just an edit of 1 file in ReVIctory, that being xstore.rs that allows some extra content to unlock, I'm sure its transferable to other repo's its just the one xstore.rs file that was changed.**
 
 
 
