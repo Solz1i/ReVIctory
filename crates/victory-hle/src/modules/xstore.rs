@@ -1,8 +1,9 @@
 //! XStore as an offline console answers it: the game's own licence is
-//! local and active (a full, owned game); the user owns no add-ons; what
-//! needs the store service (catalog, consumables, purchase and update
-//! pages, collection ids, update checks) fails with the documented store
-//! network error.
+//! local and active (a full, owned game); only durable IDs explicitly listed
+//! as a comma-separated value in `VICTORY_XSTORE_LOCAL_DURABLE_IDS` receive a
+//! simulated local license, without verifying Store ownership; what needs the
+//! store service (catalog, consumables, purchase and update pages, collection
+//! ids, update checks) fails with the documented store network error.
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 use std::ffi::{c_char, c_void};
@@ -55,6 +56,8 @@ static CONTEXT: u8 = 0;
 static QUERY: u8 = 0;
 static VALID: u8 = 0;
 static INVALID: u8 = 0;
+const LOCAL_DURABLE_IDS_ENV: &str = "VICTORY_XSTORE_LOCAL_DURABLE_IDS";
+
 fn handle(of: &'static u8) -> Handle {
     (of as *const u8).cast()
 }
@@ -141,18 +144,26 @@ extern "system" fn license_for_package_async(
     let ours = text(package).is_some_and(|p| p == xpackage::identifier());
     license_for(ours, block)
 }
-/// The user owns no durables: their licences are not valid.
+fn local_durable_id_is_configured(id: &str, configured_ids: &str) -> bool {
+    configured_ids
+        .split(',')
+        .map(str::trim)
+        .any(|configured| !configured.is_empty() && configured == id)
+}
+
+/// Only explicitly configured IDs receive a simulated local license; this
+/// does not verify Store ownership.
 extern "system" fn license_for_durables_async(
     _: This,
     _: Handle,
     store_id: *const c_char,
     block: *mut AsyncBlock,
 ) -> HRESULT {
-    tracing::debug!(
-        store_id = text(store_id).unwrap_or_default(),
-        "durable not owned"
-    );
-    license_for(false, block)
+    let id = text(store_id).unwrap_or_default();
+    let configured_ids = std::env::var(LOCAL_DURABLE_IDS_ENV).unwrap_or_default();
+    let allowed = local_durable_id_is_configured(&id, &configured_ids);
+    tracing::debug!(store_id = id, allowed, "durable content allowlist");
+    license_for(allowed, block)
 }
 extern "system" fn license_result(_: This, block: *mut AsyncBlock, out: *mut Handle) -> HRESULT {
     xasync::result(block, (&raw const LICENSE_CALL).cast(), out)
@@ -425,6 +436,35 @@ mod tests {
             callback: None,
             internal: [0; 4],
         }
+    }
+
+    #[test]
+    fn local_durable_allowlist_is_empty_by_default_and_exact_when_configured() {
+        assert!(!local_durable_id_is_configured("CONTENT_A", ""));
+        assert!(local_durable_id_is_configured(
+            "CONTENT_A",
+            "CONTENT_A, CONTENT_B"
+        ));
+        assert!(local_durable_id_is_configured(
+            "CONTENT_B",
+            "CONTENT_A, CONTENT_B"
+        ));
+        assert!(!local_durable_id_is_configured(
+            "CONTENT_C",
+            "CONTENT_A, CONTENT_B"
+        ));
+        assert!(!local_durable_id_is_configured(
+            "content_a",
+            "CONTENT_A, CONTENT_B"
+        ));
+        assert!(!local_durable_id_is_configured(
+            "CONTENT_A",
+            " , , CONTENT_B , "
+        ));
+        assert!(!local_durable_id_is_configured(
+            "CONTENT_B",
+            "CONTENT_A; CONTENT_B"
+        ));
     }
 
     #[test]
